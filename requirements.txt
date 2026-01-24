@@ -1,0 +1,4 @@
+streamlit
+uuid
+langchain-core 
+langchain-ollama

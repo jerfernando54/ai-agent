@@ -1,0 +1,3 @@
+- Caminhões tipo van não podem transportar cargas acima de 3000 kg
+- Cargas de prioridade alta devem ser entregues em até 24h
+- Não misturar cargas refrigeradas com secas
