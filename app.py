@@ -1,13 +1,8 @@
 
 import streamlit as st
-from state.session import init_session, reset_session
-from prompts.tms_system_prompt import TMS_SYSTEM_PROMPT
-from langchain_ollama import ChatOllama
-from langchain_core.messages import (
-    SystemMessage,
-    HumanMessage,
-    AIMessage
-)
+from state.session import init_session
+from prompts.tms_system_prompt import GERAR_PROGRAMACAO_PROMPT, TMS_SYSTEM_PROMPT
+import requests
 from loaders.cargas_loader import load_cargas
 from loaders.veiculos_loader import load_veiculos
 from loaders.regras_loader import load_regras
@@ -20,91 +15,37 @@ from loaders.janelas_loader import load_janelas_entrega
 from utils.delivery_window import build_delivery_window, build_delivery_context
 from validators.input_validator import validar_janela_entrega
 
-st.markdown("""
-<style>
-button {
-    height: 3.5em;
-    font-size: 1.05em;
-    border-radius: 12px;
-}
-</style>
-""", unsafe_allow_html=True)
-
-#====== PAGE CONFIG ======#
-st.set_page_config(
-    page_title="Assistente de Programação de Cargas",
-    page_icon="🚛",
-    layout="wide"
-)
-
-st.markdown("""
-<h2 style='margin-bottom:0'>🚛 Assistente de Programação de Carga</h2>
-<p style='color:gray'>
-Escolha uma opção para começar ou faça sua pergunta livremente.
-</p>
-""", unsafe_allow_html=True)
+from ui.chat import render_chat as chat
+# from rag.qdrant_client import init_collections
+# from rag.embeddings import get_vector_size
+# from rag.retriever import retrieve_memory
+# from rag.memory_schema import MemoryType
 
 
-#====== LLM SETUP ======#
-llm = ChatOllama(
-    model="llama3.1:8b",
-    temperature=0.2
-)
+
+
+API_URL = "http://localhost:8000/llm/chat"
+
+
+def call_llm_api(messages):
+    """Call the local LLM API. messages is a list of dicts with role/content."""
+    print("Calling LLM API with messages:", messages)
+    try:
+        resp = requests.post(API_URL, json={"messages": messages}, timeout=60)
+        resp.raise_for_status()
+        return resp.json().get("content", "")
+    except Exception as e:
+        return f"[LLM API Error] {e}"
 
 #====== SESSION MANAGEMENT ======#
 init_session()
 
-if "mode" not in st.session_state:
-    st.session_state["mode"] = "home"
-
-# st.subheader("📦 Janela de Entrega")
-
-# janelas = load_janelas_entrega()
-
-# tipo_janela = st.selectbox(
-#     "Tipo de janela",
-#     list(janelas.keys())
+# init_collections(
+#     vector_size=get_vector_size()
 # )
 
-# col1, col2 = st.columns(2)
+chat()
 
-# with col1:
-#     delivery_start_date = st.date_input(
-#         "Data iníciogjh",
-#         datetime.today()
-#     )
-#     delivery_start_time = st.time_input(
-#         "Hora início",
-#         time.fromisoformat(janelas[tipo_janela]["start"])
-#     )
-
-# with col2:
-#     delivery_end_date = st.date_input(
-#         "Data fim",
-#         datetime.today()
-#     )
-#     delivery_end_time = st.time_input(
-#         "Hora fim",
-#         time.fromisoformat(janelas[tipo_janela]["end"])
-#     )
-
-# delivery_window = build_delivery_window(
-#     delivery_start_date,
-#     delivery_end_date,
-#     delivery_start_time,
-#     delivery_end_time
-# )
-
-# delivery_context = build_delivery_context(delivery_window)
-
-
-janelas = load_janelas_entrega()
-tipo_janela = st.sidebar.selectbox(
-    "Tipo de janela",
-    list(janelas.keys())
-)
-hora_inicio = janelas[tipo_janela]["start"]
-hora_fim = janelas[tipo_janela]["end"]
 
 # Carregar dados TMS na sessão, se ainda não carregados
 if "dados_tms" not in st.session_state:
@@ -115,104 +56,55 @@ if "dados_tms" not in st.session_state:
     }
 
 
-#====== SIDEBAR ======#
-with st.sidebar:
-    st.title("Datapar AI Copilot")
-    st.markdown("Copiloto de Programação de Carga.")
-
-    st.text("Current session:")
-    st.code(st.session_state['session_id'])
-    st.markdown("---")
-
-
-    if st.button("Reset Session"):
-        reset_session()
-        st.rerun()
-
 if st.session_state["mode"] == "home":
-
-    st.markdown("""
-    <div style="padding: 1.5rem; border-radius: 12px; background-color: #0f172a; color: white;">
-        <h2>👋 Olá!</h2>
-        <p>Sou o <strong>Assistente de Programação de Carga</strong>.</p>
-        <p>Escolha uma opção para começar ou digite sua pergunta.</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.markdown("<br>", unsafe_allow_html=True)
-
-    col1, col2, col3 = st.columns(3)
-
+    col1 = st.columns(1)[0]
     with col1:
-        if st.button("📦 Programar Cargas", use_container_width=True):
-            st.session_state["mode"] = "programar"
-            # st.rerun()
+        st.button("📦 Programar Cargas", use_container_width=True, on_click=lambda: st.session_state.update({"mode": "programming_options"}))
 
-    with col2:
-        if st.button("⚠️ Verificar Restrições", use_container_width=True):
-            st.session_state["mode"] = "restricoes"
-            # st.rerun()
-
-    with col3:
-        if st.button("🚚 Motoristas Disponíveis", use_container_width=True):
-            st.session_state["mode"] = "motoristas"
-            # st.rerun()
+if st.session_state["mode"] == "programar":
+    st.session_state.update({"mode": "programming_options"})
+    st.rerun()
 
 #====== MAIN PAGE ======#
-if st.session_state["mode"] == "programar":
-    st.session_state["messages"].append({
-        "role": "assistant",
-        "content": (
-            "📦 Vamos programar cargas.\n\n"
-            "Você pode dizer algo como:\n"
-            "- *Agende a carga C001 para amanhã às 7h*\n"
-            "- *Sugira uma programação para todas as cargas pendentes*"
-        )
-    })
-    st.session_state["mode"] = "chat"
-    st.rerun()
+if st.session_state["mode"] == "programming_options":
+    st.button("⬅️", key="back_to_menu", on_click=lambda: st.session_state.update({"mode": "home"}))
+    col1, col2 = st.columns(2)
 
-if st.session_state["mode"] == "restricoes":
-    st.session_state["messages"].append({
-        "role": "assistant",
-        "content": (
-            "⚠️ Posso verificar restrições operacionais.\n\n"
-            "Exemplos:\n"
-            "- *Essa programação viola alguma regra?*\n"
-            "- *Quais cargas estão fora da janela de entrega?*"
-        )
-    })
-    st.session_state["mode"] = "chat"
-    st.rerun()
+    with col1:
+        st.button(" Ponto a Ponto", use_container_width=True, on_click=lambda: st.session_state.update({"mode": "programar_ponto_a_ponto"}))
 
-if st.session_state["mode"] == "motoristas":
-    st.session_state["messages"].append({
-        "role": "assistant",
-        "content": (
-            "🚚 Vamos analisar disponibilidade de motoristas.\n\n"
-            "Você pode perguntar:\n"
-            "- *Quais motoristas estão disponíveis amanhã?*\n"
-            "- *Existe motorista habilitado para carga perigosa?*"
-        )
-    })
-    st.session_state["mode"] = "chat"
-    st.rerun()
+if st.session_state["mode"] == "programar_ponto_a_ponto":
+    st.button("⬅️", key="back_to_menu",  on_click=lambda: st.session_state.update({"mode": "programming_options"}))
+    st.button(
+        "Gerar Programação", 
+        key="new_programming", 
+        use_container_width=True,
+        disabled=st.session_state["agent_busy"],
+        on_click=lambda: st.session_state.update({
+            "pending_user_input": GERAR_PROGRAMACAO_PROMPT
+        })
+    )
 
+    st.button("Opção... n", key="new_regras", use_container_width=True, on_click=lambda: st.session_state.update({"mode": "programar_ponto_a_ponto"}))
 
 for msg in st.session_state["messages"]:
-    with st.chat_message(msg["role"]):
+    avatar = "👤" if msg["role"] == "user" else "🤖"
+    with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
 
-user_input = st.chat_input("Pergunte sobre a programação de carga...")
+user_input = st.chat_input(
+    "Pergunte sobre a programação de carga...",
+    disabled=st.session_state["agent_busy"]
+)
 
 def build_llm_messages(system_prompt, chat_history):
-    messages = [SystemMessage(content=system_prompt)]
+    messages = [{"role": "system", "content": system_prompt}]
 
     for msg in chat_history:
         if msg["role"] == "user":
-            messages.append(HumanMessage(content=msg["content"]))
+            messages.append({"role": "user", "content": msg["content"]})
         elif msg["role"] == "assistant":
-            messages.append(AIMessage(content=msg["content"]))
+            messages.append({"role": "assistant", "content": msg["content"]})
 
     return messages
 
@@ -226,116 +118,101 @@ def is_explanation_request(user_input):
     ]
     return any(k in user_input.lower() for k in keywords)
 
+if "pending_user_input" in st.session_state:
+    user_input = st.session_state.pop("pending_user_input")
+
 if user_input:
+    st.session_state["agent_busy"] = True
 
-    if "last_programacao" not in st.session_state:
-        st.session_state["last_programacao"] = None
+    try:
+        if "last_programacao" not in st.session_state:
+            st.session_state["last_programacao"] = None
 
-    # salvar pergunta do usuário
-    st.session_state["messages"].append({
-        "role": "user",
-        "content": user_input
-    })
-    
-    # delivery_datetime = extract_delivery_datetime(llm, user_input)
+        # salvar pergunta do usuário
+        st.session_state["messages"].append({
+            "role": "user",
+            "content": user_input
+        })
+        
+        contexto_tms = f"""
+            REGRAS OPERACIONAIS:
+            {st.session_state["dados_tms"]["regras"]}
 
-    # erros_janela = validar_janela_entrega(
-    #     delivery_window,
-    #     delivery_datetime
-    # )
+            VEÍCULOS DISPONÍVEIS:
+            {st.session_state["dados_tms"]["veiculos"].to_string(index=False)}
 
-    # if erros_janela:
-    #     st.session_state["messages"].append({
-    #         "role": "assistant",
-    #         "content": "🚫 Solicitação inválida:\n" + "\n".join(f"- {e}" for e in erros_janela)
-    #     })
-    #     st.rerun()
-
-    contexto_tms = f"""
-        REGRAS OPERACIONAIS:
-        {st.session_state["dados_tms"]["regras"]}
-
-        VEÍCULOS DISPONÍVEIS:
-        {st.session_state["dados_tms"]["veiculos"].to_string(index=False)}
-
-        CARGAS REGISTRADAS:
-        {st.session_state["dados_tms"]["cargas"].to_string(index=False)}
-    """
-
-    # FINAL_SYSTEM_PROMPT = f"""
-    #     {TMS_SYSTEM_PROMPT}
-
-    #     {delivery_context}
-    # """
-
-
-    # ===== MODO EXPLICAÇÃO =====
-    if is_explanation_request(user_input) and st.session_state["last_programacao"]:
-
-        explanation_prompt = f"""
-            Programação de carga sugerida:
-            {st.session_state["last_programacao"]}
-
-            Pergunta do planejador:
-            {user_input}
+            CARGAS REGISTRADAS:
+            {st.session_state["dados_tms"]["cargas"].to_string(index=False)}
         """
 
-        messages = [
-            SystemMessage(content=TMS_SYSTEM_PROMPT),
-            SystemMessage(content=contexto_tms),
-            HumanMessage(content=explanation_prompt)
-        ]
-        
-        assistant_response = llm.invoke(messages).content
+        # ===== MODO EXPLICAÇÃO =====
+        if is_explanation_request(user_input) and st.session_state["last_programacao"]:
 
-    # ===== MODO SUGESTÃO =====
-    else:
-        messages = [
-            SystemMessage(content=TMS_SYSTEM_PROMPT),
-            SystemMessage(content=contexto_tms),
-            HumanMessage(content=user_input)
-        ]
+            explanation_prompt = f"""
+                Programação de carga sugerida:
+                {st.session_state["last_programacao"]}
 
-        assistant_response = llm.invoke(messages).content
+                Pergunta do planejador:
+                {user_input}
+            """
+            messages = [
+                {"role": "system", "content": TMS_SYSTEM_PROMPT},
+                {"role": "system", "content": contexto_tms},
+                {"role": "user", "content": explanation_prompt}
+            ]
 
-        # atualizar última programação
-        st.session_state["last_programacao"] = assistant_response
+            with st.status("🤖 Gerando resposta...", expanded=True):
+                assistant_response = call_llm_api(messages)
 
-        # limpar violações antigas
-        st.session_state["violacoes"] = validar_programacao(
-            assistant_response,
-            st.session_state["dados_tms"]
-        )
+        # ===== MODO SUGESTÃO =====
+        else:
+            messages = [
+                {"role": "system", "content": TMS_SYSTEM_PROMPT},
+                {"role": "system", "content": contexto_tms},
+                {"role": "user", "content": user_input}
+            ]
 
-    # salvar resposta do assistente
-    st.session_state["messages"].append({
-        "role": "assistant",
-        "content": assistant_response
-    })
+            with st.status("🤖 Gerando resposta...", expanded=True):
+                assistant_response = call_llm_api(messages)
 
-    # ===== EXPLICAÇÃO DAS VIOLAÇÕES =====
-    if st.session_state.get("violacoes"):
-        violations_text = "\n".join(
-            f"- [{v['severidade']}] {v['descricao']}"
-            for v in st.session_state["violacoes"]
-        )
+            # atualizar última programação
+            st.session_state["last_programacao"] = assistant_response
 
-        messages = [
-            SystemMessage(content=TMS_VALIDATION_PROMPT),
-            HumanMessage(content=f"""
-            Programação de carga:
-            {st.session_state["last_programacao"]}
+            # limpar violações antigas
+            st.session_state["violacoes"] = validar_programacao(
+                assistant_response,
+                st.session_state["dados_tms"]
+            )
 
-            Violações encontradas:
-            {violations_text}
-            """)
-        ]
-
-        explicacao = llm.invoke(messages).content
-
+        # salvar resposta do assistente
         st.session_state["messages"].append({
             "role": "assistant",
-            "content": explicacao
+            "content": assistant_response
         })
+
+        # ===== EXPLICAÇÃO DAS VIOLAÇÕES =====
+        if st.session_state.get("violacoes"):
+            violations_text = "\n".join(
+                f"- [{v['severidade']}] {v['descricao']}"
+                for v in st.session_state["violacoes"]
+            )
+
+            explicacao = call_llm_api([
+                {"role": "system", "content": TMS_VALIDATION_PROMPT},
+                {"role": "user", "content": f"""
+                Programação de carga:
+                {st.session_state["last_programacao"]}
+
+                Violações encontradas:
+                {violations_text}
+                """}
+            ])
+
+            st.session_state["messages"].append({
+                "role": "assistant",
+                "content": explicacao
+            })
+    finally:
+        st.session_state["agent_busy"] = False
 
     st.rerun()

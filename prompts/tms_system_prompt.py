@@ -43,3 +43,8 @@ Regras:
 - Deixe explícito que a decisão final é do planejador humano.
 """
 
+GERAR_PROGRAMACAO_PROMPT = """
+Sugira uma programação de cargas ponto a ponto considerando
+as cargas disponíveis, os veículos, as regras operacionais
+e as janelas de entrega.
+"""

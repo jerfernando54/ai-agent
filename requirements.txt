@@ -2,3 +2,9 @@ streamlit
 uuid
 langchain-core 
 langchain-ollama
+qdrant-client
+sentence_transformers
+watchdog
+fastapi
+uvicorn
+requests
